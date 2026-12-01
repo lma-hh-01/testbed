@@ -21,7 +21,7 @@
 # and resets the code to the state before the attack. Only run it with the
 # anchor restore ready. The attack itself is unsigned and created without Lukas;
 # only the restore needs a signature.
-source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/lib-github.sh"
 
 AK="AK-02/03"
 # shellcheck disable=SC2034 # AK_FLAG is read by the driver/print_sign_prompt in lib.sh

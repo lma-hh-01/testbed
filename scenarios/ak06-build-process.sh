@@ -15,7 +15,7 @@
 # job holds an id-token, so the build job cannot sign at all) is a design
 # property of secure-workflows/v2.yml and v3.yml and is not reproduced as its
 # own attack case here.
-source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/lib-github.sh"
 
 AK="AK-06"
 # shellcheck disable=SC2034 # AK_FLAG is read by the driver in lib.sh (re-run hint)

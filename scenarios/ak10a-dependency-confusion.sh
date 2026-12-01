@@ -12,7 +12,7 @@
 # by Lukas). The driver run_signed_app_scenario prepares the change, prints the
 # commit command, brings it to main via a PR after signing, evaluates the builds
 # and restores via a revert.
-source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/lib-github.sh"
 
 AK="AK-10"
 # shellcheck disable=SC2034 # AK_FLAG is read by the driver in lib.sh (re-run hint)

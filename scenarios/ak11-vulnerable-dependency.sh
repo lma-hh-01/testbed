@@ -13,7 +13,7 @@
 #
 # The attack needs a signed commit on example-app/main (gitsign, browser login
 # by Lukas). Procedure as for AK-10a via run_signed_app_scenario.
-source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/lib-github.sh"
 
 AK="AK-11"
 # shellcheck disable=SC2034 # AK_FLAG is read by the driver in lib.sh (re-run hint)

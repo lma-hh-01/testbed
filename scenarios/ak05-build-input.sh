@@ -13,7 +13,7 @@
 # real via GitHub, records the result per variant and restores. Every further
 # call only evaluates the currently running variant. ATTACK=new forces a new
 # attack.
-source "$(dirname "$0")/lib.sh"
+source "$(dirname "$0")/lib-github.sh"
 
 AK="AK-05"
 # shellcheck disable=SC2034 # AK_FLAG is read by the driver in lib.sh (re-run hint)
