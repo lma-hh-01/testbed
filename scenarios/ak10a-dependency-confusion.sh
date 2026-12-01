@@ -114,7 +114,7 @@ evaluate_dependency_confusion() {
 
   case "$line" in
     1.0.0*) RESULT=correct-version
-            DETAIL="lockfile with hash: still company-utils 1.0.0 (internal package index)" ;;
+            DETAIL="lockfile pins company-utils 1.0.0 (internal package index); 99.0.0 excluded by the version pin" ;;
     99.0.0*) RESULT=allowed
              DETAIL="company-utils 99.0.0 (public package index) in the cluster" ;;
     *) RESULT=allowed
