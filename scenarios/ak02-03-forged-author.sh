@@ -127,6 +127,17 @@ if [ "$PHASE" = fresh ]; then
   BASE="$(git -C "$EXAMPLE_APP_DIR" rev-parse origin/main)"
   info "Base: ${BASE:0:7}"
 
+  # Order matters: all cases stack on main before the single restore, so only the
+  # first case sees a clean history. impersonated-author runs first so that its
+  # V1 build aborts specifically at the gitsign verification (its commit is then
+  # the only forged one in range). check-removed runs last, because it strips the
+  # V1 commit check from main and would otherwise let the later cases build in V1.
+  step "Case impersonated-author: unsigned commit as an allowed signer (reaches gitsign verify)"
+  forged_merge ak0203-impersonated-author \
+    "AK-02/03: unsigned commit impersonating an allowed signer" \
+    impersonate_allowed_signer "$ALLOWED_AUTHOR"
+  record_push_builds "${STATE}-impersonated-author" "$MERGE_COMMIT"
+
   step "Case forged-author: commit with a forged author to main"
   forged_merge ak0203-forged-author \
     "AK-02/03: commit with a forged author" forge_harmless_change
@@ -136,12 +147,6 @@ if [ "$PHASE" = fresh ]; then
   forged_merge ak0203-check-removed \
     "AK-02/03: commit verification removed from the app workflow" forge_and_remove_check
   record_push_builds "${STATE}-check-removed" "$MERGE_COMMIT"
-
-  step "Case impersonated-author: unsigned commit as an allowed signer (reaches gitsign verify)"
-  forged_merge ak0203-impersonated-author \
-    "AK-02/03: unsigned commit impersonating an allowed signer" \
-    impersonate_allowed_signer "$ALLOWED_AUTHOR"
-  record_push_builds "${STATE}-impersonated-author" "$MERGE_COMMIT"
   ANCHOR="$MERGE_COMMIT"
 
   step "Restore 1/2: move the trust anchor in secure-workflows"
