@@ -68,7 +68,7 @@ Das Ergebnis jedes Szenarios ist eines von:
 - **rbac-denied** – die Rechtevergabe im Cluster hat die Aktion verhindert,
 - **correct-version** – nur bei AK-10a: trotz Angriff wurde die richtige Paketversion eingebaut.
 
-Jedes Ergebnis wird ausgegeben und in `.work/scenario-results.csv` geschrieben (anderer Ort mit `make scenario AK=.. RESULTS=results/scenario-results.csv`). Jede Zeile nennt Variante, Angriffsklasse, Fall und Ergebnis. Die Ergebnisse des Messlaufs vom 22.11.2026 stehen in `results/scenario-results.csv`, die Spalte „Ergebnis im Messlauf“ in den Tabellen unten fasst sie zusammen. Dieser Lauf ist älter als die Fälle `provenance-missing`/`sbom-missing` (AK-08), `dispatch-on-main` (AK-05) und `impersonated-author` (AK-02/03); sie sind in den Szenarien enthalten und kommen in den nächsten vollständigen Messlauf.
+Jedes Ergebnis wird ausgegeben und in `.work/scenario-results.csv` geschrieben (anderer Ort mit `make scenario AK=.. RESULTS=results/scenario-results.csv`). Jede Zeile nennt Variante, Angriffsklasse, Fall und Ergebnis. Die Ergebnisse des Messlaufs vom 01.12.2026 stehen in `results/scenario-results.csv`, die Spalte „Ergebnis im Messlauf“ in den Tabellen unten fasst sie zusammen.
 
 ### Lokale Szenarien
 
@@ -92,7 +92,7 @@ Einige dieser Szenarien bringen den Angriff über einen **signierten Commit** au
 
 | Befehl | Angriff | Ergebnis im Messlauf |
 |---|---|---|
-| `make scenario AK=05` | Build von einem inoffiziellen Feature-Branch; eigene Build-Schritte auf `main`; optional (`DISPATCH=1`) manueller Build auf `main` | Feature-Branch ab V1, eigene Build-Schritte ab V2 abgewehrt; manueller Build ab V2 (Provenance prüft den Trigger `push`) |
+| `make scenario AK=05` | Build von einem inoffiziellen Feature-Branch; eigene Build-Schritte auf `main` | Feature-Branch ab V1, eigene Build-Schritte ab V2 abgewehrt |
 | `make scenario AK=06` | zusätzlicher Job signiert ein manipuliertes Image | ab V2 abgewehrt (V3 zusätzlich schon in der Pipeline durch zizmor, aber nur weil der Job in einer von zizmor geprüften V3-Workflow-Datei liegt) |
 | `make scenario AK=10a` | Dependency Confusion: `company-utils 99.0.0` in die öffentliche Paketquelle | bis V2 durchgelassen (Seite zeigt 99.0.0), ab V3 bleibt es bei 1.0.0 |
 | `make scenario AK=11` | verwundbare Abhängigkeit (Werkzeug 0.15.2) hinzugefügt | bis V2 durchgelassen; in V3 stoppt das Schwachstellen-Gate die Signatur, das unsignierte Image wird an der Admission abgelehnt |
