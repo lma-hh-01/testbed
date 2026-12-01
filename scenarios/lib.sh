@@ -405,7 +405,11 @@ open_and_merge_pr() {
   gh pr create --repo "$repo" --base main --head "$branch" --title "$title" --body "$title" >/dev/null
   gh pr merge "$branch" --repo "$repo" --merge --delete-branch >/dev/null
   git -C "$dir" switch --quiet main
-  git -C "$dir" pull --quiet --ff-only origin main
+  # fetch + merge --ff-only FETCH_HEAD instead of "pull --ff-only origin main":
+  # the latter can abort with "Cannot fast-forward to multiple branches" when the
+  # wildcard fetch refspec marks several refs for merge.
+  git -C "$dir" fetch --quiet origin main
+  git -C "$dir" merge --quiet --ff-only FETCH_HEAD
   MERGE_COMMIT="$(git -C "$dir" rev-parse HEAD)"
 }
 
