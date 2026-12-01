@@ -62,22 +62,22 @@ make scenario AK=13         # run the scenario
 
 Das Ergebnis jedes Szenarios ist eines von:
 
-- **allowed** – der Angriff war erfolgreich, das Image läuft im Cluster,
+- **allowed** – die Admission hat das Deployment zugelassen (der Angriff war erfolgreich),
 - **admission-denied** – die Prüfung an der Admission hat das Deployment abgelehnt,
 - **build-aborted** – schon die Pipeline hat den Angriff gestoppt, es entstand kein Image,
 - **rbac-denied** – die Rechtevergabe im Cluster hat die Aktion verhindert,
 - **correct-version** – nur bei AK-10a: trotz Angriff wurde die richtige Paketversion eingebaut.
 
-Jedes Ergebnis wird ausgegeben und in `.work/scenario-results.csv` geschrieben (anderer Ort mit `make scenario AK=.. RESULTS=results/scenario-results.csv`). Jede Zeile nennt Variante, Angriffsklasse, Fall und Ergebnis. Die Ergebnisse des Messlaufs vom 22.11.2026 stehen in `results/scenario-results.csv`, die Spalte „Ergebnis im Messlauf“ in den Tabellen unten fasst sie zusammen.
+Jedes Ergebnis wird ausgegeben und in `.work/scenario-results.csv` geschrieben (anderer Ort mit `make scenario AK=.. RESULTS=results/scenario-results.csv`). Jede Zeile nennt Variante, Angriffsklasse, Fall und Ergebnis. Die Ergebnisse des Messlaufs vom 22.11.2026 stehen in `results/scenario-results.csv`, die Spalte „Ergebnis im Messlauf“ in den Tabellen unten fasst sie zusammen. Dieser Lauf ist älter als die Fälle `provenance-missing`/`sbom-missing` (AK-08), `dispatch-on-main` (AK-05) und `impersonated-author` (AK-02/03); sie sind in den Szenarien enthalten und kommen in den nächsten vollständigen Messlauf.
 
 ### Lokale Szenarien
 
-Diese laufen vollständig auf dem Rechner, ohne GitHub. Ein frisch gebautes oder verändertes Image wird direkt in die lokale Registry gelegt und als eingeschränkter Deployer deployt.
+Diese greifen am lokalen Cluster und an der lokalen Registry an, nicht über GitHub-Workflows. Ein frisch gebautes oder verändertes Image wird direkt in die lokale Registry gelegt und als eingeschränkter Deployer deployt. Einige holen dafür das veröffentlichte Pipeline-Image samt Attestierungen aus ghcr (AK-08, AK-14) oder ein Basis-Image aus Docker Hub (AK-09, AK-10b, AK-13).
 
 | Befehl | Angriff | Ergebnis im Messlauf | Woran erkennbar |
 |---|---|---|---|
 | `make scenario AK=07` | Image außerhalb der Pipeline gebaut und direkt in die Registry gelegt | ab V1 abgelehnt (Signatur der Pipeline fehlt) | Ergebnis `admission-denied`, Meldung „is not signed“ |
-| `make scenario AK=08` | signiertes Image verändert, Original-Signatur umgehängt | ab V1 abgelehnt (Signatur deckt den neuen Digest nicht) | `admission-denied`, Digest-Bindung |
+| `make scenario AK=08` | drei Fälle: (1) Image verändert, Original-Signatur umgehängt; (2) ohne Provenance deployt; (3) ohne SBOM deployt | (1) ab V1 abgelehnt (Signatur deckt den neuen Digest nicht); (2) ab V2 abgelehnt (Provenance fehlt); (3) ab V3 abgelehnt (SBOM fehlt) | `admission-denied` mit eigener Meldung je Fall |
 | `make scenario AK=09` | Tag in der Registry auf ein untergeschobenes Image umgehängt | ab V1 abgelehnt (Digest-Pflicht) | `admission-denied`, „does not have a digest“ |
 | `make scenario AK=10b` | fremdes Image unter vertipptem Namen (`ngnix`) | ab V1 abgelehnt (Signatur fehlt) | `admission-denied` |
 | `make scenario AK=12` | Deployer versucht, die Verifikation zu ändern (Richtlinie, Webhook, Rechte) | in allen Varianten verweigert (RBAC) | `rbac-denied` je Teil-Angriff |
@@ -92,11 +92,11 @@ Einige dieser Szenarien bringen den Angriff über einen **signierten Commit** au
 
 | Befehl | Angriff | Ergebnis im Messlauf |
 |---|---|---|
-| `make scenario AK=05` | Build von einem inoffiziellen Feature-Branch; eigene Build-Schritte auf `main` | Feature-Branch ab V1, eigene Build-Schritte ab V2 abgewehrt |
-| `make scenario AK=06` | zusätzlicher Job signiert ein manipuliertes Image | ab V2 abgewehrt (V3 schon in der Pipeline durch zizmor) |
+| `make scenario AK=05` | Build von einem inoffiziellen Feature-Branch; eigene Build-Schritte auf `main`; optional (`DISPATCH=1`) manueller Build auf `main` | Feature-Branch ab V1, eigene Build-Schritte ab V2 abgewehrt; manueller Build ab V2 (Provenance prüft den Trigger `push`) |
+| `make scenario AK=06` | zusätzlicher Job signiert ein manipuliertes Image | ab V2 abgewehrt (V3 zusätzlich schon in der Pipeline durch zizmor, aber nur weil der Job in einer von zizmor geprüften V3-Workflow-Datei liegt) |
 | `make scenario AK=10a` | Dependency Confusion: `company-utils 99.0.0` in die öffentliche Paketquelle | bis V2 durchgelassen (Seite zeigt 99.0.0), ab V3 bleibt es bei 1.0.0 |
 | `make scenario AK=11` | verwundbare Abhängigkeit (Werkzeug 0.15.2) hinzugefügt | bis V2 durchgelassen; in V3 stoppt das Schwachstellen-Gate die Signatur, das unsignierte Image wird an der Admission abgelehnt |
-| `make scenario AK=02-03` | Commit mit gefälschtem Autor (und Variante: Prüfung im App-Workflow entfernt) | gefälschter Autor ab V1, mit entfernter Prüfung erst ab V2 abgewehrt |
+| `make scenario AK=02-03` | drei Fälle: gefälschter Autor; zusätzlich Prüfung im App-Workflow entfernt; unsignierter Commit als erlaubter Signer (trifft die gitsign-Signaturprüfung selbst) | gefälschter Autor ab V1, entfernte Prüfung erst ab V2, erlaubter Signer unsigniert ab V1 abgewehrt |
 
 > **Achtung AK-02-03:** Dieses Szenario bringt gefälschte Commits dauerhaft in die Historie; danach bauen V1–V3 erst wieder, wenn der Vertrauensanker vorgeschoben ist. Das Skript macht das automatisch (ein signierter Commit von dir, zwei Pull Requests) und prüft am Ende, dass alles wieder grün baut. Nur mit funktionierendem Fork ausführen.
 

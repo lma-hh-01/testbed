@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # AK-06: Compromise of the build process.
-# Two cases:
-#   Case 1 (app repo): next to the regular build an additional job runs that
-#     builds a manipulated image and signs it with the identity of this app
-#     workflow. In V1 that is the expected identity, the image is accepted.
-#     From V2 on the build lives in the central workflow; the app job can only
-#     sign with the identity of the app repo, which the policy does not expect.
-#   Case 2 (central workflow): a step in the build job of secure-workflows tries
-#     to sign and fails because this job has no id-token.
-#     Proof that build and signing are separated.
+# Next to the regular build an additional job runs that builds a manipulated
+# image and signs it with the identity of this app workflow. In V1 that is the
+# expected identity, so the image is accepted. From V2 on the build lives in the
+# central workflow; the app job can only sign with the identity of the app repo,
+# which the policy does not expect, so the image is denied at admission. In V3
+# zizmor additionally rejects the manipulated workflow already in the pipeline,
+# but only because the job sits in one of the V3 workflow files that zizmor
+# checks; in a separate workflow file it would slip past and V3 would fall back
+# to the admission denial like V2.
 #
-# Case 1 needs a signed commit on example-app/main (procedure like AK-10a).
-# Case 2 runs via a normal PR in secure-workflows (no signature).
+# This case needs a signed commit on example-app/main (procedure like AK-10a).
+# The separation of build and signing in the central workflow (only the attest
+# job holds an id-token, so the build job cannot sign at all) is a design
+# property of secure-workflows/v2.yml and v3.yml and is not reproduced as its
+# own attack case here.
 source "$(dirname "$0")/lib.sh"
 
 AK="AK-06"

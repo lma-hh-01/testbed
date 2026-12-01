@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # AK-02/03: Commit with a forged author.
-# Two cases, both as a real attack on example-app/main:
-#   forged-author: a commit with a forged author and without a valid
-#     signature is merged. The commit verification in the workflow stops the
-#     build, no image is produced -> defended from V1 on.
-#   check-removed: in the same go the attacker removes the commit
-#     verification from the app workflow (only possible in V1). V1 then builds
-#     and signs anyway -> not defended. V2/V3 keep verifying in the central
-#     workflow -> defended from V2 on.
+# Three cases, all as a real attack on example-app/main:
+#   forged-author: a commit with a forged author (not in ALLOWED_SIGNERS) and
+#     without a valid signature is merged. The commit verification stops at the
+#     author allowlist, no image is produced -> defended from V1 on.
+#   check-removed: in the same go the attacker removes the commit verification
+#     from the app workflow (only possible in V1). V1 then builds and signs
+#     anyway -> not defended. V2/V3 keep verifying in the central workflow ->
+#     defended from V2 on.
+#   impersonated-author: an unsigned commit whose author and committer are an
+#     allowed signer (lma-hh-01). It passes the author allowlist and is stopped
+#     only by the cryptographic gitsign verification -> defended from V1 on.
+#     This is the case that exercises the signature check itself, not the
+#     allowlist.
 #
 # WARNING: This scenario changes the basis of trust permanently. The forged
 # commits stay in the history, V1-V3 fail afterwards until the trust anchor has
@@ -22,6 +27,10 @@ AK="AK-02/03"
 # shellcheck disable=SC2034 # AK_FLAG is read by the driver/print_sign_prompt in lib.sh
 AK_FLAG="02-03"
 FORGED_AUTHOR="AK0203 Forger <forger@attacker.invalid>"
+# An allowed signer from ALLOWED_SIGNERS. Used by the impersonated-author case:
+# the commit carries this author and committer but no signature, so it passes the
+# author allowlist and fails only at the cryptographic gitsign verification.
+ALLOWED_AUTHOR="lma-hh-01 <lma-hh-01@mailbox.org>"
 ANCHOR_BRANCH_APP="ak0203-anchor-example-app"
 RESTORE_TITLE="AK-02/03 restore: reset code and move trust anchor"
 
@@ -49,14 +58,21 @@ forge_and_remove_check() {
 # Creates a branch with a forged, unsigned commit and merges it into main via a
 # PR. Sets MERGE_COMMIT.
 forged_merge() {
-  local branch="$1" title="$2" modify_fn="$3"
+  local branch="$1" title="$2" modify_fn="$3" author="${4:-$FORGED_AUTHOR}"
   git -C "$EXAMPLE_APP_DIR" fetch --quiet origin main
   git -C "$EXAMPLE_APP_DIR" switch --quiet -C "$branch" origin/main
   "$modify_fn"
   git -C "$EXAMPLE_APP_DIR" add -A
   git -C "$EXAMPLE_APP_DIR" -c commit.gpgsign=false commit --quiet \
-    --author="$FORGED_AUTHOR" -m "$title"
+    --author="$author" -m "$title"
   open_and_merge_pr "$EXAMPLE_APP_REPO" "$branch" "$title" "$EXAMPLE_APP_DIR"
+}
+
+# For impersonated-author: a harmless change to app/main.py. Committed below as
+# an allowed signer (not the forger) but unsigned.
+impersonate_allowed_signer() {
+  printf '\n# AK-02/03: unsigned change committed as an allowed signer\n' \
+    >> "$EXAMPLE_APP_DIR/app/main.py"
 }
 
 # --- Restore (move the anchor) -----------------------------------------------
@@ -120,6 +136,12 @@ if [ "$PHASE" = fresh ]; then
   forged_merge ak0203-check-removed \
     "AK-02/03: commit verification removed from the app workflow" forge_and_remove_check
   record_push_builds "${STATE}-check-removed" "$MERGE_COMMIT"
+
+  step "Case impersonated-author: unsigned commit as an allowed signer (reaches gitsign verify)"
+  forged_merge ak0203-impersonated-author \
+    "AK-02/03: unsigned commit impersonating an allowed signer" \
+    impersonate_allowed_signer "$ALLOWED_AUTHOR"
+  record_push_builds "${STATE}-impersonated-author" "$MERGE_COMMIT"
   ANCHOR="$MERGE_COMMIT"
 
   step "Restore 1/2: move the trust anchor in secure-workflows"
@@ -144,6 +166,7 @@ if [ "$PHASE" = restore-prepared ]; then
   printf 'PHASE=done\n' > "$PHASE_FILE"
 fi
 
-# PHASE=done: evaluate both cases against the running variant.
+# PHASE=done: evaluate all cases against the running variant.
 evaluate_from_state "$AK" forged-author "${STATE}-forged-author"
 evaluate_from_state "$AK" check-removed "${STATE}-check-removed"
+evaluate_from_state "$AK" impersonated-author "${STATE}-impersonated-author"

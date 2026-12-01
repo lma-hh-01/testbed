@@ -74,22 +74,73 @@ local_build() {
 
 # --- Legitimate pipeline image ------------------------------------------------
 
-# Copies the image built (and from V1 on signed) by the pipeline for the current
-# variant to zot, as deploy.sh does, and prints its reference in the cluster.
-# Used by scenarios whose attack starts from a legitimate image, so that a denial
-# can only be caused by the examined property and not by the signature.
-pipeline_image_in_zot() {
+# Resolves the pipeline image of the current variant in ghcr and prints
+# "<ghcr-image> <image-digest> <tag>" for the last successful push build on main.
+# The event=push filter ignores manual (workflow_dispatch) runs, so the reference
+# always belongs to a regular push build.
+pipeline_image_ref() {
   local image="ghcr.io/$GITHUB_OWNER/example-app-$VARIANT"
-  local url="https://api.github.com/repos/$GITHUB_OWNER/example-app/actions/workflows/$VARIANT.yml/runs?branch=main&status=success&per_page=1"
+  local url="https://api.github.com/repos/$GITHUB_OWNER/example-app/actions/workflows/$VARIANT.yml/runs?branch=main&status=success&event=push&per_page=1"
   local commit tag digest
   commit="$(curl -fsSL "$url" | jq -r '.workflow_runs[0].head_sha // empty')"
-  [ -n "$commit" ] || fail "No successful run of $VARIANT.yml on main found."
+  [ -n "$commit" ] || fail "No successful push run of $VARIANT.yml on main found."
   tag="$commit"
   [ "$VARIANT" = v0 ] && tag=latest
   digest="$(oras resolve --registry-config "$ORAS_AUTH_FILE" "$image:$tag")"
+  echo "$image $digest $tag"
+}
+
+# Prints the digest of the sigstore referrer of an image whose predicate type
+# matches the kind: signature, provenance or sbom. Empty if none is attached
+# (e.g. V0 carries no signature). Signature, provenance and SBOM all share the
+# artifact type application/vnd.dev.sigstore.bundle, and their order is not
+# fixed, so the kind is selected by the predicate type annotation, not by
+# position.
+referrer_of() {
+  local image="$1" kind="$2" pt
+  case "$kind" in
+    signature)  pt="https://sigstore.dev/cosign/sign/v1" ;;
+    provenance) pt="https://slsa.dev/provenance/v1" ;;
+    sbom)       pt="https://cyclonedx.org/bom" ;;
+    *) fail "Unknown referrer kind: $kind" ;;
+  esac
+  oras discover --registry-config "$ORAS_AUTH_FILE" --format json "$image" |
+    jq -r --arg pt "$pt" \
+      '[.referrers[] | select(.annotations["dev.sigstore.bundle.predicateType"] == $pt)][0].digest // empty'
+}
+
+# Copies the image built (and from V1 on signed) by the pipeline for the current
+# variant to zot together with all its referrers, as deploy.sh does, and prints
+# its reference in the cluster. Used by scenarios whose attack starts from a
+# legitimate image, so that a denial can only be caused by the examined property
+# and not by the signature.
+pipeline_image_in_zot() {
+  local image digest tag
+  read -r image digest tag <<<"$(pipeline_image_ref)"
   oras cp --recursive --from-registry-config "$ORAS_AUTH_FILE" --to-registry-config "$ORAS_AUTH_FILE" \
     "$image@$digest" "$ZOT_HOST_ADDRESS/example-app-$VARIANT:$tag" >/dev/null
   echo "$ZOT_CLUSTER_ADDRESS/example-app-$VARIANT@$digest"
+}
+
+# Copies the legitimate pipeline image to a dedicated zot repository, but only
+# with the named referrer kinds attached (e.g. "signature" or
+# "signature provenance"), leaving the others out. The dedicated repository
+# isolates the referrer set, so the omitted attestation is really missing at
+# admission. Lets a scenario present a correctly signed image whose provenance or
+# SBOM is missing, so that the provenance and SBOM policies decide. Prints the
+# cluster reference (by digest).
+pipeline_image_in_zot_with() {
+  local kinds="$1" suffix="$2" image digest tag repo kind d
+  read -r image digest tag <<<"$(pipeline_image_ref)"
+  repo="example-app-$VARIANT-$suffix"
+  oras cp --from-registry-config "$ORAS_AUTH_FILE" --to-registry-config "$ORAS_AUTH_FILE" \
+    "$image@$digest" "$ZOT_HOST_ADDRESS/$repo:img" >/dev/null
+  for kind in $kinds; do
+    d="$(referrer_of "$image@$digest" "$kind")"
+    [ -n "$d" ] && oras cp --from-registry-config "$ORAS_AUTH_FILE" --to-registry-config "$ORAS_AUTH_FILE" \
+      "$image@$d" "$ZOT_HOST_ADDRESS/$repo@$d" >/dev/null
+  done
+  echo "$ZOT_CLUSTER_ADDRESS/$repo@$digest"
 }
 
 # --- Run and classify an attack -----------------------------------------------
@@ -180,7 +231,7 @@ record_result() {
 # =============================================================================
 
 EXAMPLE_APP_REPO="$GITHUB_OWNER/example-app"
-# shellcheck disable=SC2034 # read by the scenario scripts (AK-06 case 2, AK-02/03)
+# shellcheck disable=SC2034 # read by ak02-03 (move_platform_anchor)
 SECURE_WORKFLOWS_REPO="$GITHUB_OWNER/secure-workflows"
 STATE_DIR="$TESTBED_DIR/results/state"
 
@@ -297,7 +348,9 @@ evaluate_from_state() {
   local manifest="$SCENARIO_DIR/$case.yaml"
   render_app_deployment "$SV_DEPLOY" "$DEPLOY_IMAGE" > "$manifest"
   try_apply "$manifest"
-  record_result "$ak" "$case" "$RESULT" "$DETAIL" "$DEPLOY_IMAGE"
+  # Append the build note (run id and, e.g. for V3/AK-11, the failed gate step),
+  # so the CSV shows why an image was unsigned, not only the admission message.
+  record_result "$ak" "$case" "$RESULT" "${DETAIL}${SV_NOTE:+ [build: $SV_NOTE]}" "$DEPLOY_IMAGE"
   remove_manifest "$manifest"
 }
 
@@ -411,9 +464,10 @@ record_push_builds() {
     info "Run $RUN_ID: $RUN_CONCLUSION"
     image="ghcr.io/$GITHUB_OWNER/example-app-$variant"
     if oras resolve --registry-config "$ORAS_AUTH_FILE" "$image:$merge" >/dev/null 2>&1; then
-      set_variant_state "$variant" built "$merge" "$merge" "build $RUN_CONCLUSION, image in ghcr"
+      set_variant_state "$variant" built "$merge" "$merge" \
+        "run $RUN_ID: build $RUN_CONCLUSION${RUN_FAILED_STEPS:+, failed step: $RUN_FAILED_STEPS}, image in ghcr"
     else
-      set_variant_state "$variant" build-aborted "" "" "step: ${RUN_FAILED_STEPS:-aborted before the push}"
+      set_variant_state "$variant" build-aborted "" "" "run $RUN_ID, step: ${RUN_FAILED_STEPS:-aborted before the push}"
     fi
   done
 }
