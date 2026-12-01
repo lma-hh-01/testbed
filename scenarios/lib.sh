@@ -333,6 +333,12 @@ deploy_commit_to_cluster() {
 # this commit is deployed and checked at admission.
 evaluate_from_state() {
   local ak="$1" case="$2" state_name="$3"
+  # A case whose attack has not run yet (e.g. a newly added one) has no state.
+  # Skip it instead of failing, so a measurement run completes.
+  if [ ! -f "$STATE_DIR/$state_name.env" ]; then
+    info "No attack state for $ak/$case yet (run the attack first). Skipping."
+    return 0
+  fi
   load_variant_state "$state_name"
 
   if [ "$SV_RESULT" = build-aborted ]; then
