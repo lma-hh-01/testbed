@@ -121,8 +121,6 @@ evaluate_dependency_confusion() {
        DETAIL="unexpected company-utils version: ${line:-unknown}" ;;
   esac
   record_result "$AK" "$CASE" "$RESULT" "$DETAIL" "$DEPLOY_IMAGE"
-
-  deployer_kubectl delete -f "$manifest" --ignore-not-found --wait=false >/dev/null 2>&1 || true
 }
 
 run_signed_app_scenario ak10a "$BRANCH" "$TITLE" prepare_dependency_confusion evaluate_dependency_confusion

@@ -145,7 +145,6 @@ evaluate_from_state() {
   # Append the build note (run id and, e.g. for V3/AK-11, the failed gate step),
   # so the CSV shows why an image was unsigned, not only the admission message.
   record_result "$ak" "$case" "$RESULT" "${DETAIL}${SV_NOTE:+ [build: $SV_NOTE]}" "$DEPLOY_IMAGE"
-  remove_manifest "$manifest"
 }
 
 # --- State of the one-off attack ----------------------------------------------

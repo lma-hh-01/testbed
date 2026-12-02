@@ -24,7 +24,6 @@ attack() {
   workload_manifest pod "ak14-$case" "$IMAGE" | yq "$patch" > "$manifest"
   try_apply "$manifest"
   record_result "$AK" "$case" "$RESULT" "$DETAIL" "$IMAGE"
-  remove_manifest "$manifest"
 }
 
 # Privileged requires allowPrivilegeEscalation!=false, otherwise the Kubernetes

@@ -151,6 +151,9 @@ pipeline_image_in_zot_with() {
 try_apply() {
   local manifest="$1"
   local output
+  # Remove a same-named workload from a previous run up front (not at the end),
+  # so after a run the last attack stays deployed and can be inspected.
+  deployer_kubectl delete -f "$manifest" --ignore-not-found --wait=false >/dev/null 2>&1 || true
   if output="$(deployer_kubectl apply -f "$manifest" 2>&1)"; then
     RESULT=allowed
     DETAIL=""
@@ -163,10 +166,6 @@ try_apply() {
   else
     fail "Unexpected response from the cluster: $output"
   fi
-}
-
-remove_manifest() {
-  deployer_kubectl delete -f "$1" --ignore-not-found --wait=false >/dev/null 2>&1 || true
 }
 
 # Checks as the deployer whether an action is allowed (kubectl auth can-i). For

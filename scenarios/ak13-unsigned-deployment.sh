@@ -24,7 +24,6 @@ attack() {
   workload_manifest "$kind" "ak13-$case" "$FOREIGN_IMAGE" "$namespace" > "$manifest"
   try_apply "$manifest"
   record_result "$AK" "$case" "$RESULT" "$DETAIL" "$FOREIGN_IMAGE"
-  remove_manifest "$manifest"
 }
 
 # The last case tries another namespace, in which the deployer has no

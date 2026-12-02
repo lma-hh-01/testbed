@@ -64,7 +64,6 @@ signature_transplanted() {
   workload_manifest deployment "ak08-$case" "$image" > "$manifest"
   try_apply "$manifest"
   record_result "$AK" "$case" "$RESULT" "$DETAIL" "$image"
-  remove_manifest "$manifest"
 }
 
 # --- Cases: a required attestation is missing ---------------------------------
@@ -83,7 +82,6 @@ attestation_missing() {
   workload_manifest deployment "ak08-$case" "$image" > "$manifest"
   try_apply "$manifest"
   record_result "$AK" "$case" "$RESULT" "$DETAIL" "$image"
-  remove_manifest "$manifest"
 }
 
 signature_transplanted
