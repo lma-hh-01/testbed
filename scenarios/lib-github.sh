@@ -74,9 +74,13 @@ wait_for_push_run() {
   local variant="$1" commit="$2"
   local repo="$EXAMPLE_APP_REPO"
   RUN_ID=""
+  # "gh run list --commit <sha>" returns nothing in some gh versions (2.103),
+  # even when matching runs exist. List the recent runs of the workflow and
+  # match the head SHA ourselves instead.
   until [ -n "$RUN_ID" ]; do
     sleep 5
-    RUN_ID="$(gh run list --repo "$repo" --workflow "$variant.yml" --commit "$commit" -L 1 --json databaseId --jq '.[0].databaseId // empty')"
+    RUN_ID="$(gh run list --repo "$repo" --workflow "$variant.yml" -L 20 --json headSha,databaseId \
+      --jq "[.[] | select(.headSha == \"$commit\")][0].databaseId // empty")"
   done
   fill_run_outputs "$repo" "$RUN_ID"
 }
